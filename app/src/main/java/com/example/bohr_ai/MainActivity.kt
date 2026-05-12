@@ -75,7 +75,13 @@ class MainActivity : ComponentActivity() {
                                 user = null  // SDK will fetch user info automatically
                             )
                         )
-                        Log.d("BohrAI", "Session imported successfully")
+
+                        try {
+                            supabase.auth.retrieveUserForCurrentSession(updateSession = true)
+                            Log.d("BohrAI", "Session imported and user retrieved successfully")
+                        } catch (e: Exception) {
+                            Log.w("BohrAI", "Session imported but user retrieval failed: ${e.message}")
+                        }
                     } else {
                         Log.e("BohrAI", "Missing tokens in fragment: $params")
                     }

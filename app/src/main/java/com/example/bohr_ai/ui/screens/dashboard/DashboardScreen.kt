@@ -1,22 +1,20 @@
 package com.example.bohr_ai.ui.screens.dashboard
 
-import android.content.Intent
-import android.net.Uri
-import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.EaseOutCubic
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -24,459 +22,576 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Fireplace
-import androidx.compose.material.icons.filled.OpenInNew
+import androidx.compose.material.ExperimentalMaterialApi
+import androidx.compose.material.pullrefresh.PullRefreshIndicator
+import androidx.compose.material.pullrefresh.pullRefresh
+import androidx.compose.material.pullrefresh.rememberPullRefreshState
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import coil.request.ImageRequest
 import com.example.bohr_ai.data.model.CareerReadiness
 import com.example.bohr_ai.data.model.Profile
-import com.example.bohr_ai.data.model.XpEvent
-import com.example.bohr_ai.ui.components.AnimatedCounter
-import java.time.LocalDate
-import java.time.OffsetDateTime
-import java.time.format.DateTimeParseException
-import androidx.compose.material.pullrefresh.PullRefreshIndicator
-import androidx.compose.material.pullrefresh.pullRefresh
-import androidx.compose.material.pullrefresh.rememberPullRefreshState
-import androidx.compose.material.ExperimentalMaterialApi
+import androidx.compose.runtime.collectAsState
 
 @OptIn(ExperimentalMaterialApi::class)
 @Composable
-fun DashboardScreen(viewModel: DashboardViewModel = hiltViewModel()) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val context = LocalContext.current
-    val refreshing = uiState is DashboardUiState.Loading
-    val pullRefreshState = rememberPullRefreshState(
-        refreshing = refreshing,
-        onRefresh = { viewModel.refreshDashboard() }
-    )
+fun DashboardScreen(
+    viewModel: DashboardViewModel = hiltViewModel(),
+    onOpenWebApp: () -> Unit
+) {
+    val uiState by viewModel.uiState.collectAsState()
 
-    Box(modifier = Modifier.fillMaxSize().pullRefresh(pullRefreshState)) {
-        when (uiState) {
-            DashboardUiState.Loading -> DashboardLoading()
-            is DashboardUiState.Error -> DashboardError(
-                message = (uiState as DashboardUiState.Error).message,
-                onRetry = { viewModel.refreshDashboard() }
-            )
-            is DashboardUiState.Success -> {
-                val data = uiState as DashboardUiState.Success
-                DashboardContent(
-                    profile = data.profile,
-                    recentXp = data.recentXp,
-                    readiness = data.readiness,
-                    listStateKey = "dashboard",
-                    onOpenWebApp = {
-                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://bohr-ai.com"))
-                        context.startActivity(intent)
-                    }
-                )
-            }
-        }
-
-        PullRefreshIndicator(
-            refreshing = refreshing,
-            state = pullRefreshState,
-            modifier = Modifier.align(Alignment.TopCenter)
-        )
+    LaunchedEffect(Unit) {
+        viewModel.loadDashboard()
     }
-}
 
-@Composable
-private fun DashboardLoading() {
-    val alpha by rememberInfiniteTransition(label = "shimmer-alpha").animateFloat(
-        initialValue = 0.3f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(800, easing = FastOutSlowInEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "shimmer"
-    )
-
-    Column(
-        modifier = Modifier.fillMaxSize().padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        ShimmerSection(height = 96.dp, alpha = alpha)
-        ShimmerSection(height = 120.dp, alpha = alpha)
-        ShimmerSection(height = 180.dp, alpha = alpha)
-        ShimmerSection(height = 120.dp, alpha = alpha)
-    }
-}
-
-@Composable
-private fun ShimmerSection(height: androidx.compose.ui.unit.Dp, alpha: Float) {
     Box(
         modifier = Modifier
-            .fillMaxWidth()
-            .height(height)
-            .alpha(alpha)
-            .background(
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                shape = RoundedCornerShape(20.dp)
-            )
-    )
-}
-
-@Composable
-private fun DashboardError(message: String, onRetry: () -> Unit) {
-    Column(
-        modifier = Modifier.fillMaxSize().padding(24.dp),
-        verticalArrangement = Arrangement.Center,
-        horizontalAlignment = Alignment.CenterHorizontally
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
     ) {
-        Text(text = message, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
-        Spacer(modifier = Modifier.height(12.dp))
-        TextButton(onClick = onRetry) {
-            Text("Retry")
+        when (val state = uiState) {
+            is DashboardUiState.Loading -> DashboardShimmer()
+            is DashboardUiState.Error -> DashboardError(
+                message = state.message,
+                onRetry = { viewModel.loadDashboard() }
+            )
+            is DashboardUiState.Success -> DashboardContent(
+                profile = state.profile,
+                readiness = state.readiness,
+                onOpenWebApp = onOpenWebApp,
+                onRefresh = { viewModel.refreshDashboard() }
+            )
         }
     }
 }
 
+@OptIn(ExperimentalMaterialApi::class)
 @Composable
 private fun DashboardContent(
     profile: Profile,
-    recentXp: List<XpEvent>,
     readiness: CareerReadiness,
-    listStateKey: String,
-    onOpenWebApp: () -> Unit
+    onOpenWebApp: () -> Unit,
+    onRefresh: () -> Unit
 ) {
-    var visible by rememberSaveable(listStateKey) { mutableStateOf(false) }
-    LaunchedEffect(Unit) { visible = true }
+    val pullRefreshState = rememberPullRefreshState(
+        refreshing = false,
+        onRefresh = onRefresh
+    )
 
-    Box(modifier = Modifier.fillMaxSize()) {
-        Column(
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 20.dp, vertical = 16.dp),
+                .pullRefresh(pullRefreshState),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = 24.dp,
+                bottom = 100.dp
+            ),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            AnimatedSection(visible = visible, index = 0) {
-                ProfileHeaderSection(profile = profile)
-            }
-            AnimatedSection(visible = visible, index = 1) {
+            item { ProfileHeaderSection(profile = profile) }
+            item { XpProgressSection(profile = profile) }
+            item {
                 StreakCard(
-                    streak = profile.currentStreak,
-                    longestStreak = profile.longestStreak,
-                    recentXp = recentXp
+                    currentStreak = profile.currentStreak,
+                    longestStreak = profile.longestStreak
                 )
             }
-            AnimatedSection(visible = visible, index = 2) {
-                CareerReadinessGauge(score = readiness.score)
-            }
-            AnimatedSection(visible = visible, index = 3) {
-                QuickStatsRow(profile = profile)
-            }
-            Spacer(modifier = Modifier.height(96.dp))
+            item { CareerReadinessCard(readiness = readiness) }
+            item { QuickStatsRow(profile = profile) }
         }
 
         ExtendedFloatingActionButton(
             onClick = onOpenWebApp,
-            modifier = Modifier.align(Alignment.BottomEnd).padding(24.dp),
-            icon = { Icon(Icons.Filled.OpenInNew, contentDescription = null) },
-            text = { Text("Open web app") }
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = 24.dp),
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = Color.White,
+            icon = { Icon(Icons.Default.OpenInBrowser, contentDescription = null) },
+            text = { Text("Open Web App", fontWeight = FontWeight.SemiBold) }
         )
-    }
-}
 
-@Composable
-private fun AnimatedSection(
-    visible: Boolean,
-    index: Int,
-    content: @Composable () -> Unit
-) {
-    val delay = index * 80
-    val offset by animateDpAsState(
-        targetValue = if (visible) 0.dp else 24.dp,
-        animationSpec = spring(dampingRatio = 0.8f, stiffness = 220f),
-        label = "section-offset"
-    )
-    val alpha by animateFloatAsState(
-        targetValue = if (visible) 1f else 0f,
-        animationSpec = tween(durationMillis = 360, delayMillis = delay, easing = FastOutSlowInEasing),
-        label = "section-alpha"
-    )
-
-    val safeOffset = if (offset.value < 0f) 0.dp else offset
-
-    Box(
-        modifier = Modifier
-            .padding(top = safeOffset)
-            .alpha(alpha)
-    ) {
-        content()
+        PullRefreshIndicator(
+            refreshing = false,
+            state = pullRefreshState,
+            modifier = Modifier.align(Alignment.TopCenter),
+            contentColor = MaterialTheme.colorScheme.primary
+        )
     }
 }
 
 @Composable
 private fun ProfileHeaderSection(profile: Profile) {
-    val (tierLabel, tierColor, progress) = remember(profile.xp) {
-        xpTier(profile.xp)
+    var xpDisplayed by remember { mutableIntStateOf(0) }
+    LaunchedEffect(profile.xp) {
+        animate(
+            initialValue = 0f,
+            targetValue = profile.xp.toFloat(),
+            animationSpec = tween(durationMillis = 1200, easing = EaseOutCubic)
+        ) { value, _ -> xpDisplayed = value.toInt() }
     }
-    val displayName = profile.displayName?.takeIf { it.isNotBlank() } ?: "New User"
-    val careerPath = profile.careerPath ?: "Career"
-    val persona = profile.persona ?: "Persona"
 
     Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 6.dp),
-        shape = RoundedCornerShape(20.dp)
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(20.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant
+        ),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+        Row(
+            modifier = Modifier.padding(20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            AvatarComposable(
+                avatarUrl = profile.avatarUrl,
+                displayName = profile.displayName,
+                size = 64.dp
+            )
+
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Text(
+                    text = profile.displayName ?: "Cyber Learner",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
+                ) {
+                    Text(
+                        text = profile.level,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+
+                Text(
+                    text = "$xpDisplayed XP",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.tertiary
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AvatarComposable(
+    avatarUrl: String?,
+    displayName: String?,
+    size: Dp
+) {
+    val initial = displayName?.firstOrNull()?.uppercaseChar()?.toString() ?: "?"
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(size)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.primary)
+    ) {
+        if (!avatarUrl.isNullOrEmpty()) {
+            AsyncImage(
+                model = ImageRequest.Builder(LocalContext.current)
+                    .data(avatarUrl)
+                    .crossfade(true)
+                    .build(),
+                contentDescription = "Avatar",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize()
+            )
+        } else {
+            Text(
+                text = initial,
+                style = MaterialTheme.typography.headlineMedium,
+                color = Color.White,
+                fontWeight = FontWeight.Bold
+            )
+        }
+    }
+}
+
+@Composable
+private fun XpProgressSection(profile: Profile) {
+    val levelThresholds = mapOf(
+        "Rookie" to (0 to 500),
+        "Scout" to (500 to 1500),
+        "Defender" to (1500 to 3500),
+        "Specialist" to (3500 to 7000),
+        "Commander" to (7000 to 15000),
+        "Cyber Legend" to (15000 to 15000)
+    )
+
+    val (currentMin, currentMax) = levelThresholds[profile.level] ?: (0 to 500)
+    val nextLevel = levelThresholds.keys.toList()
+        .let { keys -> keys.getOrNull(keys.indexOf(profile.level) + 1) } ?: "Cyber Legend"
+
+    val progress = if (currentMax > currentMin) {
+        ((profile.xp - currentMin).toFloat() / (currentMax - currentMin))
+            .coerceIn(0f, 1f)
+    } else 1f
+
+    val animatedProgress by animateFloatAsState(
+        targetValue = progress,
+        animationSpec = tween(1000, easing = EaseOutCubic),
+        label = "xp_progress"
+    )
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant
+        )
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(64.dp)
-                            .background(
-                                brush = Brush.radialGradient(
-                                    colors = listOf(
-                                        MaterialTheme.colorScheme.primary,
-                                        MaterialTheme.colorScheme.tertiary
-                                    )
-                                ),
-                                shape = CircleShape
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (!profile.avatarUrl.isNullOrBlank()) {
-                            AsyncImage(
-                                model = profile.avatarUrl,
-                                contentDescription = "Avatar",
-                                modifier = Modifier.size(60.dp)
-                            )
-                        } else {
-                            Text(
-                                text = displayName.take(2).uppercase(),
-                                style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold)
-                            )
-                        }
-                    }
-                    Spacer(modifier = Modifier.width(16.dp))
-                    Column {
-                        Text(text = displayName, style = MaterialTheme.typography.titleLarge)
-                        Text(
-                            text = "$careerPath · $persona",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            AnimatedCounter(value = profile.xp, style = MaterialTheme.typography.titleMedium)
-                            Text(text = " XP", style = MaterialTheme.typography.titleMedium)
-                        }
-                    }
-                }
-                Box(
-                    modifier = Modifier
-                        .background(color = tierColor, shape = RoundedCornerShape(12.dp))
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                ) {
-                    Text(text = "Lvl ${profile.level} · $tierLabel", style = MaterialTheme.typography.labelLarge)
-                }
+                Text(
+                    text = profile.level,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Text(
+                    text = nextLevel,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
-            val animatedProgress by animateFloatAsState(
-                targetValue = progress,
-                animationSpec = tween(800, easing = FastOutSlowInEasing),
-                label = "xp-progress"
-            )
             LinearProgressIndicator(
-                progress = animatedProgress,
-                modifier = Modifier.fillMaxWidth()
+                progress = { animatedProgress },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(8.dp)
+                    .clip(RoundedCornerShape(4.dp)),
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
+            )
+
+            Text(
+                text = "${profile.xp} / $currentMax XP to $nextLevel",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
     }
 }
 
 @Composable
-private fun StreakCard(streak: Int, longestStreak: Int, recentXp: List<XpEvent>) {
-    val activeDates = remember(recentXp) { recentXp.mapNotNull { it.toLocalDateOrNull() }.toSet() }
-    val lastSevenDays = remember(activeDates) {
-        (0..6).map { LocalDate.now().minusDays(it.toLong()) }.reversed()
-    }
-    val cardColor = if (streak > 0) Color(0xFFFFF3E0) else MaterialTheme.colorScheme.surfaceVariant
+private fun StreakCard(currentStreak: Int, longestStreak: Int) {
+    val isActive = currentStreak > 0
+    val streakColor = if (isActive) Color(0xFFEF9F27) else MaterialTheme.colorScheme.onSurfaceVariant
 
     Card(
-        colors = CardDefaults.cardColors(containerColor = cardColor),
-        shape = RoundedCornerShape(20.dp)
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = if (isActive)
+                Color(0xFFEF9F27).copy(alpha = 0.1f)
+            else
+                MaterialTheme.colorScheme.surfaceVariant
+        ),
+        border = if (isActive) BorderStroke(1.dp, Color(0xFFEF9F27).copy(alpha = 0.3f)) else null
     ) {
-        Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.Fireplace, contentDescription = null, tint = MaterialTheme.colorScheme.tertiary)
-                Spacer(modifier = Modifier.width(8.dp))
-                Column {
-                    Text(text = "$streak day streak", style = MaterialTheme.typography.titleMedium)
-                    Text(text = "Longest: $longestStreak days", style = MaterialTheme.typography.bodySmall)
-                }
+        Row(
+            modifier = Modifier.padding(20.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            val infiniteTransition = rememberInfiniteTransition(label = "flame")
+            val scale by infiniteTransition.animateFloat(
+                initialValue = 1f,
+                targetValue = if (isActive) 1.1f else 1f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(800),
+                    repeatMode = RepeatMode.Reverse
+                ),
+                label = "flame_scale"
+            )
+
+            Text(
+                text = "\uD83D\uDD25",
+                fontSize = (32f * scale).sp,
+                modifier = Modifier.graphicsLayer { scaleX = scale; scaleY = scale }
+            )
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "$currentStreak day streak",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = streakColor
+                )
+                Text(
+                    text = "Longest: $longestStreak days",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
-            Spacer(modifier = Modifier.height(12.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                lastSevenDays.forEach { day ->
-                    val isActive = activeDates.contains(day)
-                    if (isActive) {
-                        Box(
-                            modifier = Modifier
-                                .size(14.dp)
-                                .background(
-                                    color = MaterialTheme.colorScheme.tertiary,
-                                    shape = CircleShape
-                                )
-                        )
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .size(14.dp)
-                                .border(1.dp, MaterialTheme.colorScheme.outline, CircleShape)
-                        )
-                    }
-                }
+
+            if (!isActive) {
+                Text(
+                    text = "Start\ntoday \u2192",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
             }
         }
     }
 }
 
 @Composable
-private fun CareerReadinessGauge(score: Int) {
+private fun CareerReadinessCard(readiness: CareerReadiness) {
+    val score = readiness.score.coerceIn(0, 100)
     val animatedScore by animateFloatAsState(
-        targetValue = score.coerceIn(0, 100).toFloat(),
-        animationSpec = tween(900, easing = FastOutSlowInEasing),
-        label = "readiness-score"
+        targetValue = score.toFloat(),
+        animationSpec = tween(1200, easing = EaseOutCubic),
+        label = "readiness_score"
     )
-    val color = when {
-        score < 30 -> Color(0xFFE57373)
-        score < 70 -> Color(0xFFFFB74D)
-        else -> Color(0xFF81C784)
-    }
-    val trackColor = MaterialTheme.colorScheme.surfaceVariant
 
-    Card(shape = RoundedCornerShape(20.dp)) {
+    val scoreColor = when {
+        score >= 70 -> Color(0xFF1D9E75)
+        score >= 30 -> Color(0xFFEF9F27)
+        else -> Color(0xFFE24B4A)
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant
+        )
+    ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Box(contentAlignment = Alignment.Center, modifier = Modifier.size(160.dp)) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val sweep = (animatedScore / 100f) * 240f
+            Text(
+                text = "Career Readiness",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                Canvas(modifier = Modifier.size(80.dp)) {
+                    val strokeWidth = 8.dp.toPx()
+                    val sweepAngle = (animatedScore / 100f) * 240f
                     drawArc(
-                        color = trackColor,
+                        color = Color.Gray.copy(alpha = 0.2f),
                         startAngle = 150f,
                         sweepAngle = 240f,
                         useCenter = false,
-                        style = Stroke(width = 16.dp.toPx(), cap = StrokeCap.Round)
+                        style = Stroke(strokeWidth, cap = StrokeCap.Round)
                     )
                     drawArc(
-                        color = color,
+                        color = scoreColor,
                         startAngle = 150f,
-                        sweepAngle = sweep,
+                        sweepAngle = sweepAngle,
                         useCenter = false,
-                        style = Stroke(width = 16.dp.toPx(), cap = StrokeCap.Round)
+                        style = Stroke(strokeWidth, cap = StrokeCap.Round)
                     )
                 }
-                Text(text = "${score.coerceIn(0, 100)}", style = MaterialTheme.typography.headlineMedium)
+
+                Column {
+                    Text(
+                        text = "${animatedScore.toInt()}%",
+                        style = MaterialTheme.typography.headlineMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = scoreColor
+                    )
+                    Text(
+                        text = when {
+                            score >= 70 -> "Job Ready \uD83C\uDFAF"
+                            score >= 30 -> "In Progress \uD83D\uDCC8"
+                            else -> "Just Starting \uD83D\uDE80"
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
-            Spacer(modifier = Modifier.height(8.dp))
-            Text(text = "Career Readiness", style = MaterialTheme.typography.titleMedium)
         }
     }
 }
 
 @Composable
 private fun QuickStatsRow(profile: Profile) {
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        StatChip(label = "Level", value = profile.level.toString())
-        StatChip(label = "XP", value = profile.xp.toString())
-        StatChip(label = "Streak", value = profile.currentStreak.toString())
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        StatChip(
+            modifier = Modifier.weight(1f),
+            label = "Level",
+            value = profile.level.split(" ").first(),
+            icon = "\u26A1"
+        )
+        StatChip(
+            modifier = Modifier.weight(1f),
+            label = "Total XP",
+            value = "${profile.xp}",
+            icon = "\uD83C\uDFC6"
+        )
+        StatChip(
+            modifier = Modifier.weight(1f),
+            label = "Streak",
+            value = "${profile.currentStreak}d",
+            icon = "\uD83D\uDD25"
+        )
     }
 }
 
 @Composable
-private fun StatChip(label: String, value: String) {
+private fun StatChip(
+    modifier: Modifier = Modifier,
+    label: String,
+    value: String,
+    icon: String
+) {
     Card(
-        modifier = Modifier,
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant),
-        shape = RoundedCornerShape(16.dp)
+        modifier = modifier,
+        shape = RoundedCornerShape(12.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant
+        )
     ) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Text(label, style = MaterialTheme.typography.labelMedium)
-            Text(value, style = MaterialTheme.typography.titleLarge)
+        Column(
+            modifier = Modifier.padding(12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Text(text = icon, fontSize = 20.sp)
+            Text(
+                text = value,
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }
 
-private fun XpEvent.toLocalDateOrNull(): LocalDate? {
-    return try {
-        OffsetDateTime.parse(createdAt).toLocalDate()
-    } catch (_: DateTimeParseException) {
-        null
+@Composable
+private fun DashboardShimmer() {
+    val infiniteTransition = rememberInfiniteTransition(label = "shimmer")
+    val alpha by infiniteTransition.animateFloat(
+        initialValue = 0.3f,
+        targetValue = 0.7f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(900),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "shimmer_alpha"
+    )
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        repeat(4) {
+            item {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(if (it == 0) 100.dp else 80.dp)
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(
+                            MaterialTheme.colorScheme.onSurface.copy(alpha = alpha)
+                        )
+                )
+            }
+        }
     }
 }
 
-private data class TierInfo(val label: String, val color: Color, val progress: Float)
-
-private fun xpTier(xp: Int): TierInfo {
-    val tiers = listOf(
-        "Rookie" to 0,
-        "Scout" to 500,
-        "Defender" to 1500,
-        "Specialist" to 3500,
-        "Commander" to 7000,
-        "Cyber Legend" to 15000
-    )
-    val clampedXp = xp.coerceAtLeast(0)
-    val currentIndex = tiers.indexOfLast { clampedXp >= it.second }.coerceAtLeast(0)
-    val current = tiers[currentIndex]
-    val next = tiers.getOrNull(currentIndex + 1)
-    val currentThreshold = current.second
-    val nextThreshold = next?.second ?: currentThreshold
-    val progress = if (nextThreshold == currentThreshold) {
-        1f
-    } else {
-        ((clampedXp - currentThreshold).toFloat() / (nextThreshold - currentThreshold)).coerceIn(0f, 1f)
+@Composable
+private fun DashboardError(message: String, onRetry: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Text(text = "\u26A0\uFE0F", fontSize = 48.sp)
+        Spacer(Modifier.height(16.dp))
+        Text(
+            text = message,
+            style = MaterialTheme.typography.bodyLarge,
+            color = MaterialTheme.colorScheme.onSurface,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.padding(horizontal = 32.dp)
+        )
+        Spacer(Modifier.height(24.dp))
+        Button(onClick = onRetry) {
+            Text("Retry")
+        }
     }
-    val color = when (current.first) {
-        "Rookie" -> Color(0xFF90CAF9)
-        "Scout" -> Color(0xFFA5D6A7)
-        "Defender" -> Color(0xFFFFF59D)
-        "Specialist" -> Color(0xFFFFCC80)
-        "Commander" -> Color(0xFFCE93D8)
-        else -> Color(0xFFB39DDB)
-    }
-    return TierInfo(current.first, color, progress)
 }
